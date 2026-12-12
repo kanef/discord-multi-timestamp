@@ -1,4 +1,6 @@
+import {parseEventLine, adjustForAMPM} from './time-parser.es6';
 
+/* @returns startsAM, startsPM, guessAMPM */
 function get12hrDisambiguationMode() {
   const buttons = document.getElementsByName('AMPM');
   for (const button of buttons) {
@@ -10,10 +12,11 @@ function get12hrDisambiguationMode() {
 }
 
 function parseSchedule(string, date) {
-  return adjustForAMPM(string.split('\n')).map(info => {
-    info.resolvesTo = date.hour(info.hour).minute(info.minute);
-    return info;
-  });
+  return adjustForAMPM(string.split('\n'), get12hrDisambiguationMode())
+      .map(info => {
+        info.resolvesTo = date.hour(info.hour).minute(info.minute);
+        return info;
+      });
 }
 
 function generateOutput(schedule) {
@@ -261,116 +264,4 @@ function pasteInput() {
       .then(
           (clipText) => setSchedule(clipText)
       );
-}
-
-// Time logic including implicit am/pm
-
-const timePatterns = {
-    numbersOnly: /^(\d?\d):(\d\d) (.*)$/,
-    ampm: /^(\d?\d):(\d\d)\ *([ap]\.?m\.?) (.*)$/  // e.g. '1:00pm Lunch break'
-  };
-
-function parseTimeRaw(timeAndEvent) {
-  // Takes one line, returns {hour, minute, eventName} or throws various exceptions
-  timeAndEvent = timeAndEvent.trim();
-  const match1 = timeAndEvent.match(timePatterns.ampm);
-  if (match1) {
-    const [whole, hh, mm, ampm, eventName] = match1;
-    let hour = Number(hh);
-    let minute = Number(mm);
-    const isAM = ampm[0]==='a';
-    const isPM = ampm[0]==='p';
-    if (hour < 1 || hour > 12) throw timeAndEvent + ' mixes 24-hour time and ' + ampm;
-    if (minute > 59) throw timeAndEvent + ' has invalid minute ' + mm;
-    switch (hour) {
-      case 12: {
-        if (isPM) hour = 12; // 12:00pm is noon
-        if (isAM) hour = 0; // 12:00am is midight
-        break;
-      }
-      default:
-        if (isPM) {
-          hour += 12;
-        }
-    }
-    return {hour, minute, eventName};
-  }
-  const match2 = timeAndEvent.match(timePatterns.numbersOnly);
-  if (match2) {
-    const [whole, hh, mm, eventName] = match2;
-    let hour = Number(hh);
-    let minute = Number(mm);
-    if (hour > 24) throw `<b>${timeAndEvent}</b>: 24-hour time > 24 hours`;
-    if (minute > 60) throw `<b>${timeAndEvent}</b> has invalid minute ${mm}`;
-    return {hour, minute, eventName};
-  }
-  throw `<b>${timeAndEvent}</b> does not have a hh:mm timestamp followed by an event title`;
-}
-
-function usesAMPM(sequence) {
-  // If I were loading underscore.js I'd use _.every() here.
-  for (let timeString of sequence) {
-    if (!timeString.match(timePatterns.ampm)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function count1200Crossings(rawSequence) {
-  let prevHr = -1;
-  let prevMin = -1;
-  let countCrossings = 0;
-  for (let {hour, minute} of rawSequence) {
-    if (hour < prevHr || hour===prevHr && minute < prevMin) {
-      countCrossings++;
-    }
-    prevHr = hour;
-    prevMin = minute;
-  }
-  return countCrossings;
-}
-
-function adjustFor1200Crossings(rawSequence, initialAdjustment=0) {
-  const adjustedSequence = [];
-  let adjustment = initialAdjustment;
-  let prevHr = -1;
-  let prevMin = -1;
-  for (let {hour, minute, eventName} of rawSequence) {
-    if (hour < prevHr || hour===prevHr && minute < prevMin) {
-      adjustment += 12;
-    }
-    prevHr = hour;
-    prevMin = minute;
-    adjustedSequence.push({hour: hour + adjustment, minute, eventName});
-  }
-  return adjustedSequence;
-}
-
-function adjustForAMPM(stringSequence, disambiguationMode=get12hrDisambiguationMode()) {
-  // returns {hours, ....} times up to 24 hours (or up to 36 if disambiguationMode='startsPM'
-  // or throws exception
-  let adjustment = 0;
-  const rawSequence = stringSequence.map(parseTimeRaw);
-  if (disambiguationMode==='guessAMPM' && !usesAMPM(stringSequence)) {
-    const countCrossings = count1200Crossings(rawSequence);
-    switch (countCrossings) {
-      case 0: // guess whether it's all in the afternoon or morning
-        if (rawSequence[0].hour >= 9) {
-          disambiguationMode = 'startsAM';
-        } else {
-          disambiguationMode = 'startsPM';
-        }
-        break;
-      case 1: // guess that it crosses noon, not midnight
-        disambiguationMode = 'startsAM';
-        break;
-      default:
-        throw `Either keep all events within a day's span to or add am/pm to clarify: this crosses 12:00 ${countCrossings} times!`
-    }
-  }
-  if (disambiguationMode === 'startsPM') {
-    adjustment = 12;
-  }
-  return adjustFor1200Crossings(rawSequence, adjustment);
 }
