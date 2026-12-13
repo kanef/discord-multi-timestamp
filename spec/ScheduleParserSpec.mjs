@@ -1,6 +1,12 @@
-
-import _ from 'underscore';
-import {buildTimeStringPatterns, parseEventLine, parseEventLineRaw, usesAMPM, extractTimeFields} from '../time-parser.mjs';
+import _ from 'https://cdn.jsdelivr.net/npm/underscore@1.13.8/underscore-umd-min.js';
+import {
+  adjustForAMPM,
+  buildTimeStringPatterns,
+  extractTimeFields,
+  parseEventLine,
+  parseEventLineRaw,
+  usesAMPM
+} from '../time-parser.mjs';
 
 describe('Timestamp conversion', function() {
   let patterns;
@@ -23,13 +29,16 @@ describe('Timestamp conversion', function() {
     });
 
     it('should detect a.m. and p.m.', function() {
-      expect(usesAMPM(['1:00 Test'])).toBeFalsy();
-      expect(usesAMPM(['1:00pm Test'])).toBeTruthy();
-      expect(usesAMPM(['1:00 p.m. Test'])).toBeTruthy();
-      expect(usesAMPM(['1:00 am Test'])).toBeTruthy();
-      expect(usesAMPM(['1:00am Test'])).toBeTruthy();
-      expect(usesAMPM(['1:00 a.m. Test'])).toBeTruthy();
-      expect(usesAMPM(['13:00 Test'])).toBeFalsy();
+      function ampm (...strings) {
+        return usesAMPM(_.map(strings, parseEventLine));
+      }
+      expect(ampm('1:00 Test')).toBeFalsy();
+      expect(ampm('1:00pm Test')).toBeTruthy();
+      expect(ampm('1:00 p.m. Test')).toBeTruthy();
+      expect(ampm('1:00 am Test')).toBeTruthy();
+      expect(ampm('1:00am Test')).toBeTruthy();
+      expect(ampm('1:00 a.m. Test')).toBeTruthy();
+      expect(ampm('13:00 Test')).toBeFalsy();
     });
 
     it('should parse start or end time', function() {
@@ -93,39 +102,122 @@ describe('Timestamp conversion', function() {
 
     it('should detect certain errors within a line', function() {
       expect(()=>parseEventLine('13:00pm Fake Event#1')).toThrow('Fake Event#1 mixes 24-hour time 13:00 with pm');
+      expect(()=>parseEventLine('13:65 Fake Event#2')).toThrow('Fake Event#2 has invalid minute 65');
+      expect(()=>parseEventLine('1:65pm Fake Event#3')).toThrow('Fake Event#3 has invalid minute 65');
     });
 
   });
 
-  xdescribe('schedule parser', function() {
+  describe('schedule parser', function() {
 
-    it('should pass various test cases', function() {
-      expectParsedValueOfEachOfThese(
+    function expectParsedValueOfOfThese(sequenceOfLines, ampm='guessAMPM') {
+      return expect(adjustForAMPM(sequenceOfLines, ampm));
+    }
+
+    it('should parse with AM/PM', function() {
+      expectParsedValueOfOfThese(
+          [
+            '11:15am Morning session',
+            '12:30pm Lunch break',
+            '1:45 PM Afternoon session 1',
+            '2:00 PM Afternoon session 2',
+          ]
+      ).toEqual([
+            {title: 'Morning session', start: {hour: 11, minute: 15, saysAM: true, saysPM: false}},
+            {title: 'Lunch break', start: {hour: 12, minute: 30, saysAM: false, saysPM: true}},
+            {title: 'Afternoon session 1', start: {hour: 13, minute: 45, saysAM: false, saysPM: true}},
+            {title: 'Afternoon session 2', start: {hour: 14, minute: 0, saysAM: false, saysPM: true}},
+
+          ]
+      );
+
+    });
+
+    it('should guess AM/PM', function() {
+      expectParsedValueOfOfThese(
+          [
+            '11:30 Lunch break',
+            '1:00  Afternoon session 1',
+            '2:00  Afternoon session 2',
+          ],
+          'guessAMPM'
+      ).toEqual([
+            {title: 'Lunch break', start: {hour: 11, minute: 30, saysAM: false, saysPM: false}},
+            {title: 'Afternoon session 1', start: {hour: 13, minute: 0, saysAM: false, saysPM: false}},
+            {title: 'Afternoon session 2', start: {hour: 14, minute: 0, saysAM: false, saysPM: false}},
+          ]
+      );
+      expectParsedValueOfOfThese(
           [
             '12:30 Lunch break',
             '1:45  Afternoon session 1',
             '2:00  Afternoon session 2',
+          ],
+          'guessAMPM'
+      ).toEqual([
+            {title: 'Lunch break', start: {hour: 12, minute: 30, saysAM: false, saysPM: false}},
+            {title: 'Afternoon session 1', start: {hour: 13, minute: 45, saysAM: false, saysPM: false}},
+            {title: 'Afternoon session 2', start: {hour: 14, minute: 0, saysAM: false, saysPM: false}},
           ]
-      ).toEqual()
+      );
+
+      expectParsedValueOfOfThese(
+          [
+            '6:30 Dinner break',
+            '8:00  Evening session 1',
+            '9:00  Evening session 2',
+          ],
+          'guessAMPM'
+      ).toEqual([
+            {title: 'Dinner break', start: {hour: 18, minute: 30, saysAM: false, saysPM: false}},
+            {title: 'Evening session 1', start: {hour: 20, minute: 0, saysAM: false, saysPM: false}},
+            {title: 'Evening session 2', start: {hour: 21, minute: 0, saysAM: false, saysPM: false}},
+          ]
+      );
 
     });
 
 
     it('should parse schedules with am/pm', function() {
-
-    });
-
-    it('should detect out-of-order lines', function() {
-
+      expectParsedValueOfOfThese(
+          [
+            '11:30am Lunch break',
+            '1:00pm  Afternoon session 1',
+            '2:00 PM  Afternoon session 2',
+          ],
+          'guessAMPM'
+      ).toEqual([
+            {title: 'Lunch break', start: {hour: 11, minute: 30, saysAM: true, saysPM: false}},
+            {title: 'Afternoon session 1', start: {hour: 13, minute: 0, saysAM: false, saysPM: true}},
+            {title: 'Afternoon session 2', start: {hour: 14, minute: 0, saysAM: false, saysPM: true}},
+          ]
+      );
     });
 
     it('should reject long ambiguous schedules', function() {
-
+     expect(()=> adjustForAMPM(
+          [
+            '11:30 Eleven thirty',
+            '2:00  Two',
+            '1:00  One',
+            '4:00  Four',
+            '3:00  Three',
+          ],
+          'guessAMPM'
+      )).toThrow("Either keep all events within a day's span to or add am/pm to clarify: this crosses 12:00 3 times!");
     });
 
-
     it('should accept long schedules if disambiguated with am/pm', function() {
-
+      expect(()=> adjustForAMPM(
+          [
+            '11:30am Eleven thirty',
+            '2:00pm  Two',
+            '1:00pm  One',
+            '4:00pm  Four',
+            '3:00am  Three',
+          ],
+          'guessAMPM'
+      )).not.toThrow();
     });
 
   })

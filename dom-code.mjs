@@ -1,7 +1,7 @@
-import {parseEventLine, adjustForAMPM} from './time-parser.es6';
+import {adjustForAMPM} from './time-parser.mjs';
 
 /* @returns startsAM, startsPM, guessAMPM */
-function get12hrDisambiguationMode() {
+export function get12hrDisambiguationMode() {
   const buttons = document.getElementsByName('AMPM');
   for (const button of buttons) {
     // There can be only one (radio button chosen).
@@ -11,7 +11,7 @@ function get12hrDisambiguationMode() {
   }
 }
 
-function parseSchedule(string, date) {
+export function parseSchedule(string, date) {
   return adjustForAMPM(string.split('\n'), get12hrDisambiguationMode())
       .map(info => {
         info.resolvesTo = date.hour(info.hour).minute(info.minute);
@@ -19,7 +19,7 @@ function parseSchedule(string, date) {
       });
 }
 
-function generateOutput(schedule) {
+export function generateOutput(schedule) {
   function getTime(object) {
     return object.resolvesTo.valueOf()/1000;
   }
@@ -34,7 +34,7 @@ function generateOutput(schedule) {
   return outputLines.join('\n');
 }
 
-function update() {
+export function update() {
   const date = getDate();
   if (!date) {
     showDateBlank();
@@ -62,13 +62,13 @@ function update() {
   }
 }
 
-function showDateBlank() {
+export function showDateBlank() {
   document.getElementById('step1').className = 'ready stepNumber'; // Turn circlular step number red
   let section = document.getElementById('date-result');
   section.innerHTML = ``;
 }
 
-function showDateError() {
+export function showDateError() {
   document.getElementById('step1').className = 'error stepNumber'; // Turn circlular step number red
   let section = document.getElementById('date-result');
   section.className = 'error result';
@@ -82,7 +82,7 @@ function showDateError() {
       `;
 }
 
-function showDateParsed(date) {
+export function showDateParsed(date) {
   document.getElementById('step1').className = 'success stepNumber'; // Turn circlular step number red
   let section = document.getElementById('date-result');
   section.className = 'success result';
@@ -90,13 +90,13 @@ function showDateParsed(date) {
 }
 
 
-function showScheduleBlank() {
+export function showScheduleBlank() {
   document.getElementById('step2').className = 'ready stepNumber'; // Turn circlular step number red
   let section = document.getElementById('schedule-result');
   section.innerHTML = ``;
 }
 
-function showScheduleError(errorMessage) {
+export function showScheduleError(errorMessage) {
   document.getElementById('step2').className = 'error stepNumber'; // Turn circlular step number red
   let section = document.getElementById('schedule-result');
   section.className = 'error result';
@@ -111,8 +111,7 @@ function showScheduleError(errorMessage) {
  `;
 }
 
-
-function showScheduleParsed(schedule) {
+export function showScheduleParsed(schedule) {
   document.getElementById('step2').className = 'success stepNumber'; // Turn circlular step number red
   document.getElementById('step3').className = 'ready stepNumber';
   let section = document.getElementById('schedule-result');
@@ -129,7 +128,7 @@ function showScheduleParsed(schedule) {
       `;
 }
 
-function showCopySuccess() {
+export function showCopySuccess() {
   document.getElementById('step3').className = 'success stepNumber';
   document.getElementById('step4').className = 'ready stepNumber';
   let section = document.getElementById('copy-result');
@@ -137,7 +136,7 @@ function showCopySuccess() {
   section.innerHTML = `Copied`;
 }
 
-function showCopyFailure() {
+export function showCopyFailure() {
   document.getElementById('step3').className = 'error stepNumber';
   document.getElementById('step4').className = 'stepNumber';
   let section = document.getElementById('copy-result');
@@ -145,21 +144,21 @@ function showCopyFailure() {
   section.innerHTML = `Oops. You'll need to select the text and give a Copy command manually.`;
 }
 
-function generateExampleDates() {
+export function generateExampleDates() {
   return acceptedDateInputFormats.map((string) => sampleDate.format(string));
 }
 
-function getParam(paramName) {
+export function getParam(paramName) {
   return new URLSearchParams(window.location.search).get(paramName);
 }
 
-function getDefaultTZ() {
+export function getDefaultTZ() {
   return getParam('defaultTZ') || new Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 const tz2part = new Map();
 
-function initializeTZMenu() {
+export function initializeTZMenu() {
   Intl.supportedValuesOf('timeZone').forEach(name => {
     const [region, city] = name.split('/'); // e.g. 'America', 'Los_Angeles'
     if (!tz2part.has(region)) {
@@ -174,16 +173,16 @@ function initializeTZMenu() {
   document.getElementById('timezone-city').addEventListener('change', update);
 }
 
-function populateCitiesFromRegion() {
+export function populateCitiesFromRegion() {
   const selectedRegion = document.getElementById('timezone-region').value;
   setPulldownContents('timezone-city', tz2part.get(selectedRegion), getDefaultTZ().split('/')[1]);
 }
 
-function getTimezone() {
+export function getTimezone() {
   return document.getElementById('timezone-region').value + '/' + document.getElementById('timezone-city').value;
 }
 
-function setPulldownContents(pulldownId, contents, defaultValue) {
+export function setPulldownContents(pulldownId, contents, defaultValue) {
   const select = document.getElementById(pulldownId);
   select.innerHTML = '';
   for (const item of contents) {
@@ -197,7 +196,7 @@ function setPulldownContents(pulldownId, contents, defaultValue) {
   }
 }
 
-function initialize() {
+export function initialize() {
   initializeTZMenu();
   document.getElementById('dateField').placeholder = `e.g. "${sampleDate.format('MMMM D')}" will work, or "${sampleDate.format('YYYY-MM-DD')}"`
   update();
@@ -210,7 +209,7 @@ const thisYear = timeLoaded.year();
 const illAdvisedDefaultYear = new dayjs('Feb 28', 'M D').year();
 const sampleDate = new dayjs().startOf('year').endOf('month').hour(12); // hopefully will be reasonable when timezone is off from local
 
-function getDate() {
+export function getDate() {
   let string = document.getElementById('dateField').value;
   let timezone = getTimezone();
   if (string==='') {
@@ -231,34 +230,34 @@ function getDate() {
   }
 }
 
-function setDate(object) {
+export function setDate(object) {
   document.getElementById('dateField').value = object.format(defaultDateInputFormat);
   update();
 }
 
-function adjust(increment, unit) {
+export function adjust(increment, unit) {
   let current = getDate();
   if (!current || !current.isValid()) current = dayjs.tz().startOf('day');
   setDate(current.add(increment, unit));
 }
 
-function setSchedule(content) {
+export function setSchedule(content) {
   document.getElementById('input').value = content;
   update();
 }
 
-const example = `11:00 morning event
+export const example = `11:00 morning event
 12:00 lunch break
 1:30 afternoon event 1
 2:30 afternoon event 2`;
 
 
-function copyOutput() {
+export function copyOutput() {
   const promise = navigator.clipboard.writeText(document.getElementById('output').value);
   promise.then(showCopySuccess).catch(showCopyFailure);
 }
 
-function pasteInput() {
+export function pasteInput() {
   navigator.clipboard
       .readText()
       .then(

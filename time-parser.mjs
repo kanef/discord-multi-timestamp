@@ -1,4 +1,4 @@
-import _ from 'underscore';
+import _ from 'https://cdn.jsdelivr.net/npm/underscore@1.13.8/underscore-esm-min.js';
 
 
 // Time logic including implicit am/pm
@@ -67,46 +67,10 @@ const timePatterns = {
   ampm: /^(\d?\d):(\d\d)\s*([ap]\.?m\.?) (.*)$/  // e.g. '1:00pm Lunch break'
 };
 
-//FIXME DELETE OLD
-function parseTimeRaw(timeAndEvent) {
-  // Takes one line, returns {hour, minute, eventName} or throws various exceptions
-  timeAndEvent = timeAndEvent.trim();
-  const match1 = timeAndEvent.match(timePatterns.ampm);
-  if (match1) {
-    const [whole, hh, mm, ampm, eventName] = match1;
-    let hour = Number(hh);
-    let minute = Number(mm);
-    const isAM = ampm[0]==='a' || ampm[0]==='A';
-    const saysPM = ampm[0]==='p' || ampm[0]==='P';
-    if (hour < 1 || hour > 12) throw timeAndEvent + ' mixes 24-hour time and ' + ampm;
-    if (minute > 59) throw timeAndEvent + ' has invalid minute ' + mm;
-    switch (hour) {
-      case 12: {
-        if (saysPM) hour = 12; // 12:00pm is noon
-        if (isAM) hour = 0; // 12:00am is midnight
-        break;
-      }
-      default:
-        if (saysPM) {
-          hour += 12;
-        }
-    }
-    return {hour, minute, eventName};
-  }
-  const match2 = timeAndEvent.match(timePatterns.numbersOnly);
-  if (match2) {
-    const [whole, hh, mm, eventName] = match2;
-    let hour = Number(hh);
-    let minute = Number(mm);
-    if (hour > 24) throw `<b>${timeAndEvent}</b>: 24-hour time > 24 hours`;
-    if (minute > 60) throw `<b>${timeAndEvent}</b> has invalid minute ${mm}`;
-    return {hour, minute, eventName};
-  }
-  throw `<b>${timeAndEvent}</b> does not have a hh:mm timestamp followed by an event title`;
-}
-
 export function usesAMPM(sequence) {
-  return _.every(sequence, (line) => line.match(HHMM_AMPM));
+  return _.every(sequence, ({start, end}) =>
+      start.saysAM || start.saysPM ||
+      end && (end.saysAM || end && end.saysPM));
 }
 
 export function extractTimeFields(parsedEventLine, startOrEnd) {
@@ -118,10 +82,11 @@ export function extractTimeFields(parsedEventLine, startOrEnd) {
   }
   let hour = Number(hh);
   let minute = Number(mm);
-  const ampm = get('AMPM') || '--';
-  const saysAM = ampm[0]==='a' || ampm[0]==='A';
-  const saysPM = ampm[0]==='p' || ampm[0]==='P';
-  if (hour < 1 || hour > 12) throw `${parsedEventLine.title} mixes 24-hour time ${hh}:${mm} with ${ampm}`;
+  const ampm = get('AMPM')
+  const saysAM = ampm && (ampm[0]==='a' || ampm[0]==='A') || false;
+  const saysPM = ampm && (ampm[0]==='p' || ampm[0]==='P') || false;
+  if (ampm)
+    if (hour < 1 || hour > 12) throw `${parsedEventLine.title} mixes 24-hour time ${hh}:${mm} with ${ampm}`;
   if (minute > 59) throw `${parsedEventLine.title} has invalid minute ${mm}`;
   switch (hour) {
     case 12: {
@@ -137,11 +102,11 @@ export function extractTimeFields(parsedEventLine, startOrEnd) {
   return {hour, minute, saysAM, saysPM};
 }
 
-function count1200Crossings(rawSequence) {
+function count1200Crossings(rawTime) {
   let prevHr = -1;
   let prevMin = -1;
   let countCrossings = 0;
-  for (let {hour, minute} of rawSequence) {
+  for (let {hour, minute} of rawTime) {
     if (hour < prevHr || hour===prevHr && minute < prevMin) {
       countCrossings++;
     }
@@ -151,32 +116,37 @@ function count1200Crossings(rawSequence) {
   return countCrossings;
 }
 
-function adjustFor1200Crossings(rawSequence, initialAdjustment=0) {
-  const adjustedSequence = [];
+function destructivelyAdjustFor1200Crossings(originalTimes, initialAdjustment=0) {
   let adjustment = initialAdjustment;
   let prevHr = -1;
   let prevMin = -1;
-  for (let {hour, minute, title} of rawSequence) {
+  for (let times of originalTimes) {
+    let {hour, minute} = times;
     if (hour < prevHr || hour===prevHr && minute < prevMin) {
       adjustment += 12;
     }
     prevHr = hour;
     prevMin = minute;
-    adjustedSequence.push({hour: hour + adjustment, minute, title});
+    times.hour = hour+adjustment;
   }
-  return adjustedSequence;
 }
 
-function adjustForAMPM(stringSequence, disambiguationMode) {
-  // returns {hours, ....} times up to 24 hours (or up to 36 if disambiguationMode='startsPM'
+export function adjustForAMPM(stringSequence, disambiguationMode) {
+  // returns parsed lines with times up to 24 hours (or up to 36 if disambiguationMode='startsPM'
   // or throws exception
   let adjustment = 0;
-  const rawSequence = stringSequence.map(parseTimeRaw);
-  if (disambiguationMode==='guessAMPM' && !usesAMPM(stringSequence)) {
-    const countCrossings = count1200Crossings(rawSequence);
+  const rawSequence = stringSequence.map(parseEventLine);
+  let allStartAndEndTimes = [];
+  for (let {start, end} of rawSequence) {
+    allStartAndEndTimes.push(start);
+    if (end) allStartAndEndTimes.push(end);
+  }
+  // These will be destructively modified so that rawSequence changes in place.
+  if (disambiguationMode==='guessAMPM' && !usesAMPM(rawSequence)) {
+    const countCrossings = count1200Crossings(allStartAndEndTimes);
     switch (countCrossings) {
       case 0: // guess whether it's all in the afternoon or morning
-        if (rawSequence[0].hour >= 9) {
+        if (rawSequence[0].start.hour >= 9) {
           disambiguationMode = 'startsAM';
         } else {
           disambiguationMode = 'startsPM';
@@ -192,5 +162,6 @@ function adjustForAMPM(stringSequence, disambiguationMode) {
   if (disambiguationMode === 'startsPM') {
     adjustment = 12;
   }
-  return adjustFor1200Crossings(rawSequence, adjustment);
+  destructivelyAdjustFor1200Crossings(allStartAndEndTimes, adjustment);
+  return rawSequence; // as modified
 }
