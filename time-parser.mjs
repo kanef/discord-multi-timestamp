@@ -53,6 +53,7 @@ export function parseEventLineRaw(string) {
 
 export function parseEventLine(string) {
   let raw = parseEventLineRaw(string);
+  if (!raw) throw `"${string}" does not look like a time and event name.`
   let start =  extractTimeFields(raw, 'start');
   let end =  extractTimeFields(raw, 'end');
   let title = raw.title;
@@ -135,7 +136,7 @@ export function adjustForAMPM(stringSequence, disambiguationMode) {
   // returns parsed lines with times up to 24 hours (or up to 36 if disambiguationMode='startsPM'
   // or throws exception
   let adjustment = 0;
-  const rawSequence = stringSequence.map(parseEventLine);
+  const rawSequence = _.compact(stringSequence).map(parseEventLine);
   let allStartAndEndTimes = [];
   for (let {start, end} of rawSequence) {
     allStartAndEndTimes.push(start);
